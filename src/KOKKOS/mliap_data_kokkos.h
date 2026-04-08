@@ -142,6 +142,7 @@ public:
     eflag(base.eflag),
     vflag(base.vflag),
     pairmliap(dynamic_cast<PairMLIAPKokkos<LMPDeviceType> *>(base.pairmliap)),
+    charges(base.charges),
 #if defined(KOKKOS_ENABLE_CUDA)
     dev(1)
 #else
@@ -197,6 +198,9 @@ public:
   int vflag;
 
   class PairMLIAPKokkos<LMPDeviceType> *pairmliap;    // access to pair tally functions
+
+  // QEQ support: atomic charges
+  double *charges;                // pointer to atom->q for charge equilibration
 
   int dev;
 

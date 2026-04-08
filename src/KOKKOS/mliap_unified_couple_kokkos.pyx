@@ -83,6 +83,9 @@ cdef extern from "mliap_data_kokkos.h" namespace "LAMMPS_NS":
         int vflag               # indicates if virial is needed
         void * pairmliap        # pointer to base class
         int dev
+        
+        # QEQ support: atomic charges
+        double * charges        # pointer to atom->q for charge equilibration
 
         void forward_exchange[CommType]  (CommType * copy_from, CommType * copy_to, int vec_len) except +
         void reverse_exchange[CommType] (CommType * copy_from, CommType * copy_to, int vec_len) except +
@@ -447,6 +450,34 @@ cdef class MLIAPDataPy:
     @property
     def vflag(self):
         return self.data.vflag
+
+    # QEQ support: atomic charges property
+    @property
+    def charges(self):
+        """Get atomic charges array (atom->q)."""
+        if self.data.charges is NULL:
+            return None
+        return create_array(self.data.dev, self.data.charges, [self.ntotal], False)
+
+    @charges.setter
+    def charges(self, value):
+        """Set atomic charges from ML predictions."""
+        if self.data.charges is NULL:
+            raise ValueError("atom->q is NULL. Ensure atom_style supports charges.")
+        # For GPU, we need to handle device arrays properly
+        if self.data.dev == 1:  # CUDA device
+            import cupy
+            if isinstance(value, cupy.ndarray):
+                charges_view = create_array(self.data.dev, self.data.charges, [self.ntotal], False)
+                charges_view[:len(value)] = value
+            else:
+                # Convert numpy to cupy
+                charges_view = create_array(self.data.dev, self.data.charges, [self.ntotal], False)
+                charges_view[:len(value)] = cupy.asarray(value)
+        else:
+            cdef double[:] charges_view = <double[:self.ntotal]> &self.data.charges[0]
+            cdef double[:] value_view = value
+            charges_view[:len(value_view)] = value_view
 
 
 # Interface between C and Python compute functions

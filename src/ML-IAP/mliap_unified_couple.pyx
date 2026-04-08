@@ -72,6 +72,9 @@ cdef extern from "mliap_data.h" namespace "LAMMPS_NS":
         # -END- write only -END-
         int eflag               # indicates if energy is needed
         int vflag               # indicates if virial is needed
+        
+        # QEQ support: atomic charges
+        double * charges        # pointer to atom->q for charge equilibration
 
 
 cdef extern from "mliap_unified.h" namespace "LAMMPS_NS":
@@ -312,6 +315,28 @@ cdef class MLIAPDataPy:
     @property
     def vflag(self):
         return self.data.vflag
+
+    # QEQ support: atomic charges property
+    @property
+    def charges(self):
+        """Get atomic charges array (atom->q)."""
+        if self.data.charges is NULL:
+            return None
+        return np.asarray(<double[:self.ntotal]> &self.data.charges[0])
+
+    @charges.setter
+    def charges(self, value):
+        """Set atomic charges from ML predictions.
+        
+        Note: This modifies atom->q directly, which will be used by 
+        LAMMPS kspace (Ewald/PPPM) to compute long-range Coulomb forces.
+        """
+        if self.data.charges is NULL:
+            raise ValueError("atom->q is NULL. Ensure atom_style supports charges.")
+        cdef double[:] charges_view = <double[:self.ntotal]> &self.data.charges[0]
+        cdef double[:] value_view = value
+        # Only update local atoms, ghost charges are handled by LAMMPS comm
+        charges_view[:len(value_view)] = value_view
 
 
 # Interface between C and Python compute functions

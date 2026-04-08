@@ -189,6 +189,11 @@ void MLIAPDataKokkos<DeviceType>::generate_neighdata(class NeighList *list_in, i
   });
 
   modified(execution_space, NUMNEIGHS_MASK | IATOMS_MASK | IELEMS_MASK | ELEMS_MASK | JATOMS_MASK | PAIR_I_MASK | JELEMS_MASK | RIJ_MASK | IJ_MASK );
+  
+  // Initialize charges pointer for QEQ support
+  // This allows Python interface to read/write atom charges
+  charges = atom->q;
+  
   eflag = eflag_in;
   vflag = vflag_in;
 }

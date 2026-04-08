@@ -209,6 +209,10 @@ void MLIAPData::generate_neighdata(NeighList *list_in, int eflag_in, int vflag_i
     elems[i] = map[itype];
   }
 
+  // Initialize charges pointer for QEQ support
+  // This allows Python interface to read/write atom charges
+  charges = atom->q;
+
   eflag = eflag_in;
   vflag = vflag_in;
 }

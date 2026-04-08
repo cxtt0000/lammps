@@ -81,6 +81,9 @@ class MLIAPData : protected Pointers {
   int vflag;                     // indicates if virial is needed
   class PairMLIAP *pairmliap;    // access to pair tally functions
 
+  // QEQ support: direct access to atom charges for Python interface
+  double *charges;               // pointer to atom->q for charge equilibration
+
  protected:
   class MLIAPModel *model;
   class MLIAPDescriptor *descriptor;
