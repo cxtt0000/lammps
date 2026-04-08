@@ -464,20 +464,19 @@ cdef class MLIAPDataPy:
         """Set atomic charges from ML predictions."""
         if self.data.charges is NULL:
             raise ValueError("atom->q is NULL. Ensure atom_style supports charges.")
-        # For GPU, we need to handle device arrays properly
+        # Use create_array for both GPU and CPU - it handles device properly
+        charges_view = create_array(self.data.dev, self.data.charges, [self.ntotal], False)
         if self.data.dev == 1:  # CUDA device
             import cupy
             if isinstance(value, cupy.ndarray):
-                charges_view = create_array(self.data.dev, self.data.charges, [self.ntotal], False)
                 charges_view[:len(value)] = value
             else:
                 # Convert numpy to cupy
-                charges_view = create_array(self.data.dev, self.data.charges, [self.ntotal], False)
                 charges_view[:len(value)] = cupy.asarray(value)
         else:
-            cdef double[:] charges_view = <double[:self.ntotal]> &self.data.charges[0]
-            cdef double[:] value_view = value
-            charges_view[:len(value_view)] = value_view
+            # CPU: convert to numpy array for assignment
+            import numpy as np
+            charges_view[:len(value)] = np.asarray(value)
 
 
 # Interface between C and Python compute functions
