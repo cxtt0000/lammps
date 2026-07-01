@@ -34,6 +34,7 @@ MLIAPDataKokkos<DeviceType>::MLIAPDataKokkos(LAMMPS *lmp_in, int gradgradflag_in
     class PairMLIAPKokkos<DeviceType>* pairmliap_in) :
     MLIAPData(lmp_in, gradgradflag_in, map_in, model_in, descriptor_in, pairmliap_in),
     k_pairmliap(pairmliap_in),
+    charges_device(nullptr),
     lmp(lmp_in)
 {
   execution_space = ExecutionSpaceFromDevice<DeviceType>::space;
@@ -116,7 +117,7 @@ void MLIAPDataKokkos<DeviceType>::generate_neighdata(class NeighList *list_in, i
       natomgamma_max = nlistatoms;
     }
   }
-  atomKK->sync(execution_space,X_MASK | V_MASK | F_MASK | TYPE_MASK);
+  atomKK->sync(execution_space,X_MASK | V_MASK | F_MASK | TYPE_MASK | Q_MASK);
   k_pairmliap->x = atomKK->k_x.view<DeviceType>();
   k_pairmliap->v = atomKK->k_v.view<DeviceType>();
   k_pairmliap->f = atomKK->k_f.view<DeviceType>();
@@ -193,6 +194,7 @@ void MLIAPDataKokkos<DeviceType>::generate_neighdata(class NeighList *list_in, i
   // Initialize charges pointer for QEQ support
   // This allows Python interface to read/write atom charges
   charges = atom->q;
+  charges_device = atomKK->k_q.view<DeviceType>().data();
   
   eflag = eflag_in;
   vflag = vflag_in;
@@ -362,6 +364,47 @@ void MLIAPDataKokkos<DeviceType>::sync(ExecutionSpace space, uint64_t mask, bool
     if (mask & GAMMA_ROW_MASK   ) k_gamma_row_index.sync_host();
     if (mask & GAMMA_COL_MASK   ) k_gamma_col_index.sync_host();
   }
+}
+
+/* ---------------------------------------------------------------------- */
+
+template<class DeviceType>
+void MLIAPDataKokkos<DeviceType>::modified_charges_device() {
+  atomKK->modified(execution_space, Q_MASK);
+}
+
+/* ---------------------------------------------------------------------- */
+
+template<class DeviceType>
+void MLIAPDataKokkos<DeviceType>::sync_charges_host() {
+  atomKK->sync(Host, Q_MASK);
+}
+
+/* ---------------------------------------------------------------------- */
+
+template<class DeviceType>
+void MLIAPDataKokkos<DeviceType>::sync_charges_device() {
+  atomKK->sync(execution_space, Q_MASK);
+}
+
+/* ---------------------------------------------------------------------- */
+
+template<class DeviceType>
+void MLIAPDataKokkos<DeviceType>::forward_comm_charges() {
+  if (charges_device) {
+    k_pairmliap->forward_comm(charges_device, charges_device, 1);
+    atomKK->modified(execution_space, Q_MASK);
+  } else if (charges) {
+    k_pairmliap->forward_comm(charges, charges, 1);
+    atomKK->modified(Host, Q_MASK);
+  }
+}
+
+/* ---------------------------------------------------------------------- */
+
+template<class DeviceType>
+void MLIAPDataKokkos<DeviceType>::update_kspace_qsum_qsq() {
+  if (lmp->force && lmp->force->kspace) lmp->force->kspace->qsum_qsq();
 }
 
 /* ---------------------------------------------------------------------- */

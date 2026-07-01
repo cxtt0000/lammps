@@ -21,6 +21,8 @@
 #include "mliap_data.h"
 
 #include "kokkos_type.h"
+#include "force.h"
+#include "kspace.h"
 #include "memory_kokkos.h"
 #include "pair_mliap_kokkos.h"
 #include "pointers.h"
@@ -70,6 +72,16 @@ template <class DeviceType> class MLIAPDataKokkos : public MLIAPData {
 
   void sync(ExecutionSpace space, uint64_t mask, bool ignore_auto_sync = false);
 
+  void modified_charges_device();
+
+  void sync_charges_host();
+
+  void sync_charges_device();
+
+  void forward_comm_charges();
+
+  void update_kspace_qsum_qsq();
+
   PairMLIAPKokkos<DeviceType> *k_pairmliap;
 
   DAT::tdual_int_1d k_iatoms;           // index of each atom
@@ -92,6 +104,7 @@ template <class DeviceType> class MLIAPDataKokkos : public MLIAPData {
 
   // Just cached for python interface
   double *f_device;
+  double *charges_device;
 
  protected:
   class LAMMPS *lmp;
@@ -102,6 +115,7 @@ class MLIAPDataKokkosDevice {
 public:
 
   MLIAPDataKokkosDevice(MLIAPDataKokkos<LMPDeviceType> &base) :
+    base_data(&base),
     size_array_rows(base.size_array_rows),
     size_array_cols(base.size_array_cols),
     natoms(base.natoms),
@@ -143,12 +157,14 @@ public:
     vflag(base.vflag),
     pairmliap(dynamic_cast<PairMLIAPKokkos<LMPDeviceType> *>(base.pairmliap)),
     charges(base.charges),
+    charges_device(base.charges_device),
 #if defined(KOKKOS_ENABLE_CUDA)
     dev(1)
 #else
     dev(0)
 #endif
     {  }
+  MLIAPDataKokkos<LMPDeviceType> *base_data;
   int size_array_rows;
   int size_array_cols;
   int natoms;
@@ -201,6 +217,7 @@ public:
 
   // QEQ support: atomic charges
   double *charges;                // pointer to atom->q for charge equilibration
+  double *charges_device;         // pointer to atomKK->k_q device view for charge equilibration
 
   int dev;
 
@@ -214,6 +231,26 @@ public:
   template <typename CommType>
   void reverse_exchange(CommType* copy_from, CommType* copy_to, const int vec_len){
     pairmliap->reverse_comm(copy_from, copy_to, vec_len);
+  }
+
+  void modified_charges_device(){
+    base_data->modified_charges_device();
+  }
+
+  void sync_charges_host(){
+    base_data->sync_charges_host();
+  }
+
+  void sync_charges_device(){
+    base_data->sync_charges_device();
+  }
+
+  void forward_comm_charges(){
+    base_data->forward_comm_charges();
+  }
+
+  void update_kspace_qsum_qsq(){
+    base_data->update_kspace_qsum_qsq();
   }
 
 

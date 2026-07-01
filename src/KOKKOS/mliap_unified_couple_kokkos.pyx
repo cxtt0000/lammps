@@ -86,6 +86,13 @@ cdef extern from "mliap_data_kokkos.h" namespace "LAMMPS_NS":
         
         # QEQ support: atomic charges
         double * charges        # pointer to atom->q for charge equilibration
+        double * charges_device # pointer to atomKK->k_q device view for charge equilibration
+
+        void modified_charges_device() except +
+        void sync_charges_host() except +
+        void sync_charges_device() except +
+        void forward_comm_charges() except +
+        void update_kspace_qsum_qsq() except +
 
         void forward_exchange[CommType]  (CommType * copy_from, CommType * copy_to, int vec_len) except +
         void reverse_exchange[CommType] (CommType * copy_from, CommType * copy_to, int vec_len) except +
@@ -457,6 +464,8 @@ cdef class MLIAPDataPy:
         """Get atomic charges array (atom->q)."""
         if self.data.charges is NULL:
             return None
+        if self.data.dev == 1:
+            return create_array(self.data.dev, self.data.charges_device, [self.ntotal], False)
         return create_array(self.data.dev, self.data.charges, [self.ntotal], False)
 
     @charges.setter
@@ -465,7 +474,10 @@ cdef class MLIAPDataPy:
         if self.data.charges is NULL:
             raise ValueError("atom->q is NULL. Ensure atom_style supports charges.")
         # Use create_array for both GPU and CPU - it handles device properly
-        charges_view = create_array(self.data.dev, self.data.charges, [self.ntotal], False)
+        if self.data.dev == 1:
+            charges_view = create_array(self.data.dev, self.data.charges_device, [self.ntotal], False)
+        else:
+            charges_view = create_array(self.data.dev, self.data.charges, [self.ntotal], False)
         if self.data.dev == 1:  # CUDA device
             import cupy
             if isinstance(value, cupy.ndarray):
@@ -477,6 +489,26 @@ cdef class MLIAPDataPy:
             # CPU: convert to numpy array for assignment
             import numpy as np
             charges_view[:len(value)] = np.asarray(value)
+
+    def modified_charges_device(self):
+        """Mark atom charges as modified on the Kokkos device."""
+        self.data.modified_charges_device()
+
+    def sync_charges_host(self):
+        """Synchronize atom charges from Kokkos device to host."""
+        self.data.sync_charges_host()
+
+    def sync_charges_device(self):
+        """Synchronize atom charges from host to Kokkos device."""
+        self.data.sync_charges_device()
+
+    def forward_comm_charges(self):
+        """Forward-communicate local atom charges to ghost atoms."""
+        self.data.forward_comm_charges()
+
+    def update_kspace_qsum_qsq(self):
+        """Notify LAMMPS KSpace that atom charges changed."""
+        self.data.update_kspace_qsum_qsq()
 
 
 # Interface between C and Python compute functions
